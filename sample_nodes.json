@@ -1,0 +1,14 @@
+[
+  {"id":"N01","name":"Gedung-Elektro","lat":-7.2795,"lng":112.7955,"measuredRssiDbm":-73,"snrDb":9.5,"timestamp":"2026-12-01T08:00:00+07:00","payloadBytes":12},
+  {"id":"N02","name":"Asrama","lat":-7.2870,"lng":112.7920,"measuredRssiDbm":-81,"snrDb":8.8,"timestamp":"2026-12-01T08:00:30+07:00","payloadBytes":16},
+  {"id":"N03","name":"Keputih","lat":-7.2760,"lng":112.8030,"measuredRssiDbm":-92,"snrDb":7.1,"timestamp":"2026-12-01T08:01:00+07:00","payloadBytes":12},
+  {"id":"N04","name":"Gebang","lat":-7.2950,"lng":112.7850,"measuredRssiDbm":-96,"snrDb":5.4,"timestamp":"2026-12-01T08:01:30+07:00","payloadBytes":24},
+  {"id":"N05","name":"Mulyorejo","lat":-7.2650,"lng":112.7800,"measuredRssiDbm":-104,"snrDb":3.2,"timestamp":"2026-12-01T08:02:00+07:00","payloadBytes":12},
+  {"id":"N06","name":"Semolowaru","lat":-7.3100,"lng":112.8000,"measuredRssiDbm":-103,"snrDb":2.9,"timestamp":"2026-12-01T08:02:30+07:00","payloadBytes":18},
+  {"id":"N07","name":"Kalijudan","lat":-7.2600,"lng":112.7600,"measuredRssiDbm":-115,"snrDb":-1.6,"timestamp":"2026-12-01T08:03:00+07:00","payloadBytes":12},
+  {"id":"N08","name":"Rungkut","lat":-7.3250,"lng":112.7750,"measuredRssiDbm":-110,"snrDb":0.4,"timestamp":"2026-12-01T08:03:30+07:00","payloadBytes":20},
+  {"id":"N09","name":"Tambaksari","lat":-7.2450,"lng":112.7450,"measuredRssiDbm":-119,"snrDb":-4.8,"timestamp":"2026-12-01T08:04:00+07:00","payloadBytes":12},
+  {"id":"N10","name":"Tenggilis","lat":-7.3500,"lng":112.7800,"measuredRssiDbm":-116,"snrDb":-3.5,"timestamp":"2026-12-01T08:04:30+07:00","payloadBytes":16},
+  {"id":"N11","name":"Wonokromo","lat":-7.2820,"lng":112.7000,"measuredRssiDbm":-121,"snrDb":-6.2,"timestamp":"2026-12-01T08:05:00+07:00","payloadBytes":12},
+  {"id":"N12","name":"Jemur-Andayani","lat":-7.3700,"lng":112.7300,"measuredRssiDbm":-122,"snrDb":-7.1,"timestamp":"2026-12-01T08:05:30+07:00","payloadBytes":12}
+]
