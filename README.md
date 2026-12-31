@@ -17,7 +17,9 @@ Tombol "Lokasi saya" butuh HTTPS atau localhost. Posisi gateway ikut tersimpan d
 
 ## Memakai data sendiri
 
-Buka panel "Data Anda", impor CSV atau JSON dengan kolom `name,lat,lng,measuredRssiDbm,snrDb`. Data tersimpan di localStorage browser dan tidak diunggah. Peta tetap meminta tile dari OpenStreetMap, dan penggunaan ramai harus mengikuti kebijakan tile mereka.
+Saat pertama dibuka peta kosong: klik untuk menaruh gateway, klik lagi untuk menambah node. Node bisa dihapus satu per satu (ada Urungkan). Data contoh tersedia lewat tombol "Coba data contoh" dan tidak disimpan.
+
+Buka panel "Impor dan ekspor", impor CSV atau JSON dengan kolom `name,lat,lng,measuredRssiDbm,snrDb`. Data tersimpan di localStorage browser. Tombol "Cek profil terrain" mengirim koordinat ke Open-Meteo. Peta tetap meminta tile dari OpenStreetMap, dan penggunaan ramai harus mengikuti kebijakan tile mereka.
 
 ## Model RF
 
@@ -28,7 +30,7 @@ Buka panel "Data Anda", impor CSV atau JSON dengan kolom `name,lat,lng,measuredR
     Margin (dB)    = RSSI est - rxSensitivityDbm
     Delta (dB)     = measuredRssiDbm - RSSI est
 
-Status: Strong (margin >= 15 dB), Marginal (0 sampai < 15 dB), Out of Range (< 0 dB). Radius ring diperoleh dengan membalik persamaan path loss, dibatasi 0.05-50 km. Ring Reference (putus-putus) adalah batas margin 0 dB tanpa clutter.
+Status: Kuat (margin >= 15 dB), Lemah (0 sampai < 15 dB), Di luar jangkauan (< 0 dB). Radius ring diperoleh dengan membalik persamaan path loss, dibatasi 0.05-50 km. Ring Reference (putus-putus) adalah batas margin 0 dB tanpa clutter.
 
 Default: 920 MHz (rentang AS923), TX 14 dBm, TX gain 5 dBi, RX gain 2 dBi, loss kabel 1.5 dB, Urban Dense, SF7.
 

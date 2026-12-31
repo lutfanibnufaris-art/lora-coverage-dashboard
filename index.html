@@ -14,16 +14,28 @@
       <h1>LoRa Coverage / Link Budget</h1>
       <button id="themeBtn">Tema terang</button>
     </header>
-    <p class="sim"><b>Data simulasi</b>, bukan hasil pengukuran lapangan.</p>
-
-    <section class="metrics">
+    <div class="sec-body" id="guide"><ol class="steps"><li id="step1">Perbesar ke lokasimu, lalu klik untuk menaruh gateway</li><li id="step2">Klik lagi untuk menambah node, atau impor file di "Impor dan ekspor"</li><li>Klik node untuk melihat hasilnya</li></ol><button id="demoBtn">Coba data contoh</button></div>
+    <div class="sim" id="demoBar" hidden><b>Data contoh (simulasi)</b>, bukan hasil pengukuran. <button id="demoExit">Tutup contoh</button></div>
+<details class="sec" open><summary>Aksi di peta</summary><div class="sec-body"><div class="group" id="modes">
+        <button data-mode="inspect">Lihat</button>
+        <button data-mode="gateway">Pindah gateway</button>
+        <button data-mode="add">Tambah node</button>
+      </div>
+      <div class="group">
+        <button id="locBtn">Taruh gateway di lokasi saya</button>
+      </div>
+      <button id="centerBtn">Perbesar tengah peta</button>
+      
+      <p class="note" id="locMsg" role="status"></p></div></details>
+    <section class="metrics" id="metrics">
       <div class="hero">Jangkauan maksimum (km)<b id="mRange">-</b></div>
       <div>EIRP (dBm)<b id="mEirp">-</b></div>
       <div>Node terhubung<b id="mNodes">-</b></div>
       <div>Margin rata-rata (dB)<b id="mMargin">-</b></div>
     </section>
 
-<details class="sec" open><summary>Replay telemetri</summary><div class="sec-body"><div class="group">
+<details class="sec" open><summary>Daftar node</summary><div class="sec-body"><ul id="nodeList"></ul><button id="clearBtn">Hapus semua node</button></div></details>
+<details class="sec" open id="replaySec"><summary>Replay telemetri</summary><div class="sec-body"><div class="group">
         <button id="playBtn">Play</button>
         <button id="stepBtn">Step</button>
         <button id="resetBtn">Reset</button>
@@ -35,51 +47,45 @@
       </div>
       <progress aria-label="Progres replay" id="progress" value="0" max="1"></progress>
       <div id="progressText" class="num"></div></div></details>
-    <div id="params">
-<details class="sec"><summary>Radio</summary><div class="sec-body"><label class="row">Spreading Factor <select id="sfSelect"></select></label><div id="pRadio"></div></div></details>
-<details class="sec"><summary>Antena, kabel, tinggi</summary><div class="sec-body"><div id="pAnt"></div></div></details>
-<details class="sec" open><summary>Propagasi</summary><div class="sec-body"><label class="row">Lingkungan
+<details class="sec" open><summary>Impor dan ekspor</summary><div class="sec-body"><div class="group">
+        <label class="file">Impor CSV/JSON <input type="file" id="importInput" accept=".csv,.json"></label>
+        <button id="templateBtn">Unduh template CSV</button>
+      </div>
+      <p class="note">Kolom CSV: name,lat,lng,measuredRssiDbm,snrDb (dua terakhir boleh kosong). Data disimpan di browser ini. Tombol Cek profil terrain mengirim koordinat ke Open-Meteo.</p>
+      <p class="note" id="importMsg" role="status"></p><div class="group">
+        <button id="jsonBtn">Export JSON</button>
+        <button id="csvBtn">Export CSV</button>
+      </div>
+      <p class="note">Estimasi log-distance. Ring tidak memperhitungkan terrain (cek per node di panel detail). Tidak memodelkan multipath fading, interferensi, atau duty cycle. Bukan pengganti survei lapangan.</p></div></details>
+<div class="sec sec-body"><label class="row">Lingkungan
         <select id="envSelect">
           <option value="urban">Urban Dense</option>
           <option value="suburban">Suburban / Campus</option>
           <option value="los">Line-of-Sight / Rural</option>
         </select>
-      </label><div id="pProp"></div></div></details>
+      </label></div>
+<details class="sec"><summary>Pengaturan lanjutan</summary>
+    <div id="params">
+<details class="sec"><summary>Radio</summary><div class="sec-body"><label class="row">Spreading Factor <select id="sfSelect"></select></label><div id="pRadio"></div></div></details>
+<details class="sec"><summary>Antena, kabel, tinggi</summary><div class="sec-body"><div id="pAnt"></div></div></details>
+<details class="sec" open><summary>Propagasi</summary><div class="sec-body"><div id="pProp"></div></div></details>
 </div>
-<details class="sec" open><summary>Mode peta</summary><div class="sec-body"><div class="group" id="modes">
-        <button data-mode="inspect">Inspect</button>
-        <button data-mode="gateway">Move Gateway</button>
-        <button data-mode="add">Add Node</button>
-      </div>
-      <div class="group">
-        <button id="locBtn">Lokasi saya</button>
-      </div>
-      <p class="note" id="locMsg" role="status"></p></div></details>
-<details class="sec" open><summary>Daftar node dan log</summary><div class="sec-body"><p class="note">Bilah: link margin, garis penanda di 0 dan 15 dB.</p><ul id="nodeList"></ul></div></details>
-<details class="sec" open><summary>Data Anda</summary><div class="sec-body"><div class="group">
-        <label class="file">Impor CSV/JSON <input type="file" id="importInput" accept=".csv,.json"></label>
-        <button id="sampleBtn">Pakai data contoh</button>
-      </div>
-      <p class="note">Kolom CSV: name,lat,lng,measuredRssiDbm,snrDb (dua terakhir boleh kosong). File hanya disimpan di browser ini.</p>
-      <p class="note" id="importMsg" role="status"></p></div></details>
-<details class="sec"><summary>Export</summary><div class="sec-body"><div class="group">
-        <button id="jsonBtn">Export JSON</button>
-        <button id="csvBtn">Export CSV</button>
-      </div>
-      <p class="note">Estimasi log-distance. Ring tidak memperhitungkan terrain (cek per node di panel detail). Tidak memodelkan multipath fading, interferensi, atau duty cycle. Bukan pengganti survei lapangan.</p></div></details>
+</details>
   </aside>
 
   <main>
-    <div id="map"></div>
-    <div class="tools"><button id="panelBtn" aria-expanded="true">Sembunyikan panel</button><button id="viewBtn">Reset view</button></div>
+    <div id="map" aria-label="Peta. Geser dengan tombol panah, tekan Enter untuk menaruh titik di tengah."></div>
+    <div class="tools"><button id="panelBtn" aria-expanded="true">Sembunyikan panel</button><button id="viewBtn">Pusatkan peta</button></div>
+    <div id="hint" role="status"></div>
+    <div id="undo" role="status" hidden><span id="undoText"></span> <button id="undoBtn">Urungkan</button> <button id="undoClose" aria-label="Tutup pemberitahuan">✕</button></div>
     <div id="detail" hidden></div>
-    <details id="legend" open><summary>Legenda</summary><div>
-      <span><i class="strong"></i>Strong (≥ 15 dB)</span>
-      <span><i class="marginal"></i>Marginal (0 sampai &lt; 15 dB)</span>
-      <span><i class="out"></i>Out of Range (&lt; 0 dB)</span>
+    <details id="legend"><summary>Legenda</summary><div>
+      <span><i class="strong"></i>Kuat (≥ 15 dB)</span>
+      <span><i class="marginal"></i>Lemah (0 sampai &lt; 15 dB)</span>
+      <span><i class="out"></i>Di luar jangkauan (&lt; 0 dB)</span>
       <span><i class="gateway"></i>Gateway</span>
-      <span><i class="ref"></i>Reference <b id="refKm"></b></span>
-      <span><i class="ring strong"></i>Batas Strong (15 dB)</span>
+      <span><i class="ref"></i>Tanpa clutter <b id="refKm"></b></span>
+      <span><i class="ring strong"></i>Batas kuat (15 dB)</span>
       <span><i class="ring marginal"></i>Batas jangkauan (0 dB)</span>
     </div></details>
   </main>

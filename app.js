@@ -14,7 +14,7 @@ const PARAMS = [ // key, label, min, max, step
   ['n', 'Path Loss Exponent n', 1.8, 4.5, 0.1],
   ['clutterLossDb', 'Clutter / Extra Loss (dB)', 0, 30, 0.5],
 ];
-const STATUS = { strong: 'Strong', marginal: 'Marginal', out: 'Out of Range' };
+const STATUS = { strong: 'Kuat', marginal: 'Lemah', out: 'Di luar jangkauan' };
 const STRONG_MARGIN_DB = 15;
 
 // Salinan data/sample_nodes.json untuk mode tanpa server: [name, lat, lng, rssi, snr, payload]
@@ -92,7 +92,7 @@ const state = {
   rf: { freqMHz: 920, txPowerDbm: 14, txGainDbi: 5, rxGainDbi: 2, cableLossDb: 1.5, n: 3.5, clutterLossDb: 15, rxSensitivityDbm: -123, hGwM: 20, hNodeM: 2 },
   env: 'urban', sf: 'SF7', gateway: { ...DEFAULT_GATEWAY }, mode: 'inspect',
   samples: [], customNodes: [], revealedCount: 0, selectedId: null, pulseId: null,
-  timerId: null, speed: 1,
+  timerId: null, speed: 1, placed: false, demo: false, imported: false, timed: false,
 };
 
 let baseSamples = [];
@@ -123,7 +123,7 @@ function parseNodes(raw) {
 const signed = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`;
 
 /* ---------- Peta ---------- */
-const map = L.map('map', { zoomControl: false }).setView([state.gateway.lat, state.gateway.lng], 12);
+const map = L.map('map', { zoomControl: false, preferCanvas: true, minZoom: 3, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1 }).setView([state.gateway.lat, state.gateway.lng], 12);
 L.control.zoom({ position: 'topleft' }).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
 const ringLayer = L.layerGroup().addTo(map);
@@ -132,15 +132,18 @@ const nodeLayer = L.layerGroup().addTo(map);
 const gatewayMarker = L.marker([state.gateway.lat, state.gateway.lng], {
   draggable: true, title: 'Gateway', zIndexOffset: 1000,
   icon: L.divIcon({ className: 'gw', iconSize: [20, 20] }),
-}).addTo(map);
+});
 
 const colorOf = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 
+let linkRenderer;
 function drawMap(nodes) {
   ringLayer.clearLayers();
   nodeLayer.clearLayers();
   const center = [state.gateway.lat, state.gateway.lng];
   gatewayMarker.setLatLng(center);
+  if (!state.placed) { gatewayMarker.remove(); return; }
+  gatewayMarker.addTo(map);
   const ring = (radiusKm, color, dashArray) => L.circle(center, {
     radius: radiusKm * 1000, color, weight: 1, dashArray, fillOpacity: dashArray ? 0 : 0.05, interactive: false,
   }).addTo(ringLayer);
@@ -151,16 +154,23 @@ function drawMap(nodes) {
   if (computeLinkBudget(0.05, state.rf).linkMarginDb >= STRONG_MARGIN_DB) {
     ring(estimateMaxRangeKm(state.rf, STRONG_MARGIN_DB), colorOf('strong'));
   }
+  const colors = Object.fromEntries(['out', 'text', 'panel', 'strong', 'marginal', 'gateway'].map((c) => [c, colorOf(c)]));
+  const labels = nodes.length <= 100;
+  const picked = nodes.find((n) => n.id === state.selectedId);
+  if (picked) {
+    linkRenderer ||= L.svg();
+    L.polyline([[picked.lat, picked.lng], center], { renderer: linkRenderer, className: 'link', color: colors[picked.status], weight: 2, dashArray: '2 10', interactive: false }).addTo(nodeLayer);
+  }
   nodes.forEach((node) => {
     L.circleMarker([node.lat, node.lng], {
       radius: node.id === state.selectedId ? 12 : 8, weight: 3, fillOpacity: 1,
-      color: node.status === 'out' ? colorOf('out') : colorOf('text'),
-      fillColor: colorOf(node.status === 'out' ? 'panel' : node.status), dashArray: node.status === 'out' ? '4 3' : null, bubblingMouseEvents: false,
+      color: node.status === 'out' ? colors.out : colors.text,
+      fillColor: colors[node.status === 'out' ? 'panel' : node.status], dashArray: node.status === 'out' ? '4 3' : null, bubblingMouseEvents: false,
     })
       .bindTooltip(`${escapeHtml(node.name)}: ${fmt(node.linkMarginDb)} dB`)
       .on('click', () => selectNode(node.id))
       .addTo(nodeLayer);
-    L.marker([node.lat, node.lng], { interactive: false, keyboard: false, icon: L.divIcon({
+    if (labels || node.id === state.selectedId) L.marker([node.lat, node.lng], { interactive: false, keyboard: false, icon: L.divIcon({
       className: `margin-label ${node.status}`, iconSize: [48, 18], iconAnchor: [-13, 9], html: signed(node.linkMarginDb),
     }) }).addTo(nodeLayer);
     if (node.id === state.pulseId) {
@@ -176,15 +186,34 @@ function render() {
   $('#mEirp').textContent = fmt(computeLinkBudget(1, state.rf).eirpDbm);
   $('#mRange').textContent = fmt(estimateMaxRangeKm(state.rf), 2);
   $('#mNodes').textContent = `${connected}/${nodes.length}`;
+  if (!state.placed) ['#mRange', '#mNodes'].forEach((id) => { $(id).textContent = '-'; });
   $('#mMargin').textContent = nodes.length ? fmt(nodes.reduce((sum, d) => sum + d.linkMarginDb, 0) / nodes.length) : '-';
 
   // Ingat fokus keyboard: daftar dan panel detail dibangun ulang tiap render
   const focused = document.activeElement;
   const focusedId = $('#nodeList').contains(focused) ? focused.dataset.id : null;
   const closeFocused = focused?.hasAttribute('data-close');
-  $('#nodeList').innerHTML = nodes.map((d) => `<li><button aria-current="${d.id === state.selectedId}" data-id="${escapeHtml(d.id)}" style="--c:var(--${d.status});--m:${Math.min(1, Math.max(0.01, (d.linkMarginDb + 30) / 90))}">
+  $('#nodeList').innerHTML = nodes.slice(0, 100).map((d) => `<li><button type="button" aria-current="${d.id === state.selectedId}" data-id="${escapeHtml(d.id)}" style="--c:var(--${d.status});--m:${Math.min(1, Math.max(0.01, (d.linkMarginDb + 30) / 90))}">
     <span>${escapeHtml(d.name)}<small><span class="num">${fmt(d.distanceKm, 2)}</span> km | est <span class="num">${fmt(d.estimatedRssiDbm)}</span> | log <span class="num">${fmt(d.measuredRssiDbm)}</span> dBm</small></span>
-    <span class="badge ${d.status}">${STATUS[d.status]}${d.status === 'out' && d.measuredRssiDbm !== null && d.measuredRssiDbm >= state.rf.rxSensitivityDbm ? '<small>log di atas batas</small>' : ''}</span></button></li>`).join('') || '<li class="note">Belum ada node. Tekan Play atau Step.</li>';
+    <span class="badge ${d.status}">${STATUS[d.status]}${d.status === 'out' && d.measuredRssiDbm !== null && d.measuredRssiDbm >= state.rf.rxSensitivityDbm ? '<small>log di atas batas</small>' : ''}</span></button><button class="del" data-del="${escapeHtml(d.id)}" aria-label="Hapus ${escapeHtml(d.name)}" title="Hapus node">✕</button></li>`).join('') || `<li class="note">${state.samples.length ? 'Tekan Play untuk memunculkan node.' : 'Belum ada node.'}</li>`;
+  if (nodes.length > 100) $('#nodeList').insertAdjacentHTML('beforeend', `<li class="note">Menampilkan 100 dari ${nodes.length} node. Sisanya bisa diklik di peta.</li>`);
+  const total = state.samples.length + state.customNodes.length;
+  $('#metrics').hidden = !state.placed;
+  $('#step2').classList.toggle('done', total > 0);
+  $('#guide').hidden = state.demo || total > 0;
+  $('#step1').classList.toggle('done', state.placed);
+  $('#clearBtn').hidden = !total;
+  $('#replaySec').hidden = !((state.demo || state.timed) && state.samples.length);
+  $('#demoBar').hidden = !state.demo;
+  $('#legend').hidden = !state.placed;
+  const hint = !state.placed ? (map.getZoom() < 12 ? 'Klik area lokasimu untuk memperbesar peta.' : 'Sekarang klik titik gateway (penerima).')
+    : state.mode === 'add' ? 'Klik peta untuk menambah node. Pilih "Lihat" kalau sudah selesai.'
+    : state.mode === 'gateway' ? 'Klik peta atau geser kotak biru untuk memindah gateway.'
+    : total ? 'Klik node untuk melihat hasilnya.' : '';
+  $('#centerBtn').hidden = state.placed && state.mode === 'inspect';
+  $('#centerBtn').textContent = !state.placed ? (map.getZoom() < 12 ? 'Perbesar tengah peta' : 'Taruh gateway di tengah peta') : state.mode === 'add' ? 'Tambah node di tengah peta' : 'Pindah gateway ke tengah peta';
+  $('#hint').textContent = hint;
+  $('#hint').hidden = !hint || Boolean(state.selectedId);
 
   $('#progress').max = state.samples.length || 1;
   $('#progress').value = state.revealedCount;
@@ -274,9 +303,11 @@ function renderDetail(d) {
     ['RSSI terukur (dBm)', fmt(d.measuredRssiDbm)], ['Delta (dB)', fmt(d.deltaDb)], ['SNR (dB)', fmt(d.snrDb)],
   ];
   box.innerHTML = `<div class="row"><strong>${escapeHtml(d.name)}</strong><button data-close>Tutup</button></div>
+    <p class="verdict ${d.status}"><b>${signed(d.linkMarginDb)} dB</b> ${STATUS[d.status]}<small>Sisa sinyal di atas batas terima. Makin besar makin aman.</small></p>
     ${budgetDiagram(d)}
     ${terrainHtml(d)}
-    <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+    <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    <button data-del="${escapeHtml(d.id)}">Hapus node ini</button>`;
 }
 
 function selectNode(id) {
@@ -287,6 +318,7 @@ function selectNode(id) {
 }
 
 function fitView() {
+  if (!state.placed) return map.setView([-2.5, 118], 5);
   const points = [state.gateway, ...visibleNodes()].map((p) => [p.lat, p.lng]);
   // Abaikan node di kota lain agar zoom tidak meloncat ke skala provinsi
   const near = points.filter((p) => haversineKm(state.gateway, { lat: p[0], lng: p[1] }) <= 60);
@@ -301,6 +333,7 @@ function stopReplay() {
   state.timerId = null;
 }
 function stepReplay() {
+  if (!state.samples.length) return stopReplay();
   if (state.revealedCount >= state.samples.length) state.revealedCount = 0;
   const node = state.samples[state.revealedCount++];
   state.pulseId = node.id;
@@ -369,6 +402,7 @@ function onParamInput(el) {
   if (!Number.isFinite(value) || value < Number(el.min) || value > Number(el.max)) return;
   state.rf[el.dataset.key] = value;
   syncInputs(el);
+  save();
   render();
 }
 
@@ -379,8 +413,9 @@ function moveTo(to) {
   const cosLat = (p) => Math.cos(p.lat * Math.PI / 180);
   // Selisih bujur diskalakan agar jarak timur-barat tetap sama di lintang lain
   const lngScale = cosLat(from) / Math.max(cosLat(to), 0.01);
-  if (!state.imported) state.samples = baseSamples.map((n) => ({ ...n, name: `Simulasi-${n.id}`, lat: n.lat - from.lat + to.lat, lng: to.lng + (n.lng - from.lng) * lngScale }));
-  Object.assign(state, { gateway: to, selectedId: null, customNodes: [], revealedCount: state.samples.length });
+  if (state.demo) state.samples = baseSamples.map((n) => ({ ...n, name: `Simulasi-${n.id}`, lat: n.lat - from.lat + to.lat, lng: to.lng + (n.lng - from.lng) * lngScale }));
+  Object.assign(state, { gateway: to, placed: true, selectedId: null, revealedCount: state.samples.length });
+  save();
   render();
   map.setView([to.lat, to.lng], 12);
 }
@@ -397,41 +432,68 @@ function useMyLocation() {
 }
 
 function bindEvents() {
-  $('#params').addEventListener('input', (e) => onParamInput(e.target));
+  let paramFrame = 0;
+  $('#params').addEventListener('input', (e) => {
+    cancelAnimationFrame(paramFrame);
+    paramFrame = requestAnimationFrame(() => onParamInput(e.target));
+  });
   $('#params').addEventListener('change', () => syncInputs());
   $('#envSelect').addEventListener('change', (e) => {
     state.env = e.target.value;
     Object.assign(state.rf, ENVIRONMENTS[state.env]);
     syncInputs();
+    save();
     render();
   });
   $('#sfSelect').addEventListener('change', (e) => {
     state.sf = e.target.value;
     state.rf.rxSensitivityDbm = SF_SENSITIVITY_DBM[state.sf];
+    save();
     render();
   });
   document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
   $('#locBtn').addEventListener('click', useMyLocation);
   map.on('click', ({ latlng }) => {
     const { lat, lng } = latlng.wrap();
-    if (state.mode === 'gateway') state.gateway = { lat, lng };
-    if (state.mode === 'add') {
-      const i = state.customNodes.length + 1;
-      state.customNodes.push({ id: `C${i}`, name: `Node-Custom-${i}`, lat, lng, measuredRssiDbm: null, snrDb: null, timestamp: new Date().toISOString(), payloadBytes: null });
+    // Peta masih jauh: klik pertama hanya memperbesar agar titik tidak meleset puluhan km
+    if (!state.placed && map.getZoom() < 12) {
+      map.setView([lat, lng], Math.min(14, map.getZoom() + 4));
+      return render();
     }
-    if (state.mode === 'inspect') state.selectedId = null;
+    if (!state.placed || state.mode === 'gateway') {
+      if (!state.placed) state.mode = 'add';
+      state.gateway = { lat, lng };
+      state.placed = true;
+    } else if (state.mode === 'add') {
+      const i = 1 + Math.max(0, ...state.customNodes.map((n) => Number(n.name.split('-').pop()) || 0));
+      state.customNodes.push({ id: `C${Date.now().toString(36)}${i}`, name: `Node-${i}`, lat, lng, measuredRssiDbm: null, snrDb: null, timestamp: new Date().toISOString(), payloadBytes: null });
+    } else state.selectedId = null;
+    save();
     render();
+  });
+  const placeAtCenter = () => map.fire('click', { latlng: map.getCenter() });
+  $('#centerBtn').addEventListener('click', placeAtCenter);
+  map.getContainer().addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target !== map.getContainer()) return;
+    e.preventDefault();
+    placeAtCenter();
   });
   gatewayMarker.on('drag', () => {
     const { lat, lng } = gatewayMarker.getLatLng().wrap();
     state.gateway = { lat, lng };
-    render();
+    dragFrame ||= requestAnimationFrame(() => { dragFrame = 0; drawMap(visibleNodes()); });
   });
+  let dragFrame = 0;
+  gatewayMarker.on('dragend', () => { save(); render(); });
   $('#nodeList').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) return removeNodes(del.dataset.del);
     const button = e.target.closest('[data-id]');
     if (button) selectNode(button.dataset.id);
   });
   $('#detail').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) return removeNodes(del.dataset.del);
     const t = e.target.closest('[data-terrain]');
     if (t) loadTerrain(t.dataset.terrain);
     if (e.target.closest('[data-close]')) { state.selectedId = null; render(); }
@@ -442,13 +504,17 @@ function bindEvents() {
   $('#stepBtn').addEventListener('click', () => { stopReplay(); stepReplay(); render(); });
   $('#resetBtn').addEventListener('click', () => {
     stopReplay();
-    Object.assign(state, { revealedCount: 0, customNodes: [], pulseId: null, selectedId: null });
+    Object.assign(state, { revealedCount: 0, pulseId: null, selectedId: null });
     render();
   });
   $('#speedSelect').addEventListener('change', (e) => {
     state.speed = Number(e.target.value);
     if (state.timerId) { stopReplay(); state.timerId = setInterval(stepReplay, 1200 / state.speed); }
   });
+  try { if (localStorage.getItem('loraTheme') === 'light') setTimeout(() => $('#themeBtn').click()); } catch { /* opsional */ }
+  $('#themeBtn').addEventListener('click', () => setTimeout(() => {
+    try { localStorage.setItem('loraTheme', document.documentElement.dataset.theme || 'dark'); } catch { /* opsional */ }
+  }));
   $('#themeBtn').addEventListener('click', () => {
     const light = document.documentElement.dataset.theme !== 'light';
     document.documentElement.dataset.theme = light ? 'light' : 'dark';
@@ -511,17 +577,58 @@ function normalizeRows(rows) {
   }));
 }
 
-function useData(samples, gateway) {
+// Data contoh tidak pernah disimpan, sehingga data milik pengguna tidak tertimpa
+function save() {
+  if (state.demo) return true;
+  const { samples, customNodes, gateway, placed, imported, timed, rf, env, sf } = state;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ samples, customNodes, gateway, placed, imported, timed, rf, env, sf }));
+    return true;
+  } catch {
+    $('#importMsg').textContent = 'Browser memblokir penyimpanan: data hilang saat halaman ditutup.';
+    return false;
+  }
+}
+
+const undoStack = [];
+const clearUndo = () => { undoStack.length = 0; $('#undo').hidden = true; };
+function removeNodes(id) {
   stopReplay();
-  state.imported = true;
-  state.samples = baseSamples = samples;
+  const hit = (n) => id === null || n.id === id;
+  const take = (key) => state[key].map((node, i) => ({ key, node, i })).filter((r) => hit(r.node));
+  const removed = [...take('samples'), ...take('customNodes')];
+  if (!removed.length) return;
+  undoStack.push(removed);
+  state.revealedCount -= removed.filter((r) => r.key === 'samples' && r.i < state.revealedCount).length;
+  state.samples = state.samples.filter((n) => !hit(n));
+  state.customNodes = state.customNodes.filter((n) => !hit(n));
+  state.selectedId = null;
+  $('#undoText').textContent = id === null ? 'Semua node dihapus.' : 'Node dihapus.';
+  $('#undo').hidden = false;
+  save();
+  render();
+  $('#undoBtn').focus({ preventScroll: true });
+}
+function undoRemove() {
+  (undoStack.pop() || []).forEach(({ key, node, i }) => {
+    state[key] = state[key].toSpliced(i, 0, node);
+    if (key === 'samples' && i <= state.revealedCount) state.revealedCount++;
+  });
+  $('#undo').hidden = !undoStack.length;
+  save();
+  render();
+}
+
+function useData(samples, gateway, timed) {
+  stopReplay();
   // Tanpa posisi gateway di file, gateway ditaruh di tengah sebaran node
   const mean = (key) => samples.reduce((s, n) => s + n[key], 0) / samples.length;
   Object.assign(state, {
+    samples, timed, imported: true, placed: true, mode: 'inspect',
     gateway: Number.isFinite(gateway?.lat) && Number.isFinite(gateway?.lng) ? gateway : { lat: mean('lat'), lng: mean('lng') },
     customNodes: [], selectedId: null, revealedCount: samples.length,
   });
-  $('.sim').textContent = 'Data dari file Anda. Hasil hitung tetap estimasi model.';
+  clearUndo();
   render();
   fitView();
 }
@@ -535,11 +642,13 @@ async function importFile(input) {
     const raw = file.name.toLowerCase().endsWith('.json') ? JSON.parse(text) : parseCsv(text);
     const rows = Array.isArray(raw) ? raw : raw.nodes;
     if (!Array.isArray(rows)) throw new Error('Daftar node tidak ditemukan');
+    if (rows.length > 2000) throw new Error('maksimal 2000 node per file');
     const samples = parseNodes(normalizeRows(rows));
-    useData(samples, raw.gateway);
+    if (state.demo) throw new Error('tutup data contoh dulu');
+    if ((state.samples.length || state.customNodes.length) && !confirm('Ganti semua node yang ada dengan isi file?')) { input.value = ''; return; }
+    useData(samples, raw.gateway, rows.some((r) => r.timestamp));
     say(`${samples.length} node dimuat, ${rows.length - samples.length} baris dilewati.`);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ samples, gateway: state.gateway })); }
-    catch { say(`${samples.length} node dimuat, tetapi tidak bisa disimpan di browser ini.`); }
+    save();
   } catch (error) {
     say(`Gagal memuat file: ${error.message}. Periksa kolom name, lat, lng.`);
   }
@@ -548,14 +657,36 @@ async function importFile(input) {
 
 function initUserData() {
   $('#importInput').addEventListener('change', (e) => importFile(e.target));
-  $('#sampleBtn').addEventListener('click', () => {
-    try { localStorage.removeItem(STORAGE_KEY); } catch { /* penyimpanan diblokir: tidak ada yang perlu dihapus */ }
-    location.reload();
+  $('#demoBtn').addEventListener('click', () => {
+    Object.assign(state, { demo: true, placed: true, mode: 'inspect', gateway: { ...DEFAULT_GATEWAY }, samples: baseSamples, customNodes: [], revealedCount: baseSamples.length });
+    render();
+    fitView();
   });
+  $('#demoExit').addEventListener('click', () => {
+    if (!state.customNodes.length || confirm('Node yang kamu tambah di data contoh tidak disimpan. Tutup?')) location.reload();
+  });
+  $('#clearBtn').addEventListener('click', () => { if (confirm('Hapus semua node?')) removeNodes(null); });
+  $('#undoBtn').addEventListener('click', undoRemove);
+  $('#undoClose').addEventListener('click', clearUndo);
+  $('#templateBtn').addEventListener('click', () => download('template_node.csv', 'name,lat,lng,measuredRssiDbm,snrDb\r\nContoh-1,-6.9147,107.6098,,\r\n', 'text/csv'));
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved) useData(parseNodes(saved.samples), saved.gateway);
-  } catch { /* data tersimpan rusak atau diblokir: tetap pakai data contoh */ }
+    if (!saved) return;
+    // Hanya nilai dalam rentang yang dipulihkan
+    PARAMS.forEach(([key, , min, max]) => { const v = saved.rf?.[key]; if (Number.isFinite(v) && v >= min && v <= max) state.rf[key] = v; });
+    if (SF_SENSITIVITY_DBM[saved.sf]) { state.sf = saved.sf; state.rf.rxSensitivityDbm = SF_SENSITIVITY_DBM[saved.sf]; }
+    if (ENVIRONMENTS[saved.env]) state.env = saved.env;
+    syncInputs();
+    $('#sfSelect').value = state.sf;
+    $('#envSelect').value = state.env;
+    const valid = (list) => (list?.length ? parseNodes(list) : []);
+    // Format lama hanya menyimpan samples dan gateway
+    Object.assign(state, { samples: valid(saved.samples), customNodes: valid(saved.customNodes), gateway: saved.gateway, placed: saved.placed ?? true, imported: saved.imported ?? true, timed: saved.timed ?? false });
+    state.revealedCount = state.samples.length;
+    if (state.placed && !state.samples.length && !state.customNodes.length) state.mode = 'add';
+    render();
+    fitView();
+  } catch { /* data rusak atau diblokir: mulai kosong */ }
 }
 
 async function init() {
@@ -571,7 +702,7 @@ async function init() {
     state.samples = FALLBACK_NODES;
   }
   baseSamples = state.samples;
-  state.revealedCount = state.samples.length;
+  state.samples = [];
   bindEvents();
   // Layar sempit: legenda tertutup dulu agar peta tidak tertutup
   if (matchMedia('(max-width: 760px)').matches) $('#legend').open = false;
